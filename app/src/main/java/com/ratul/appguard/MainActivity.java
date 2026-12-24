@@ -1,0 +1,142 @@
+package com.ratul.appguard;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class MainActivity extends Activity {
+
+    private final List<AppScanner.AppInfo> all = new ArrayList<>();
+    private final List<AppScanner.AppInfo> shown = new ArrayList<>();
+    private ArrayAdapter<AppScanner.AppInfo> adapter;
+    private TextView status;
+    private CheckBox showSystem;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(24, 24, 24, 24);
+
+        root.addView(button("Accessibility সেটিং", v ->
+                open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        root.addView(button("Device Admin সেটিং", v -> openDeviceAdmin(this)));
+        root.addView(button("Notification Access সেটিং", v ->
+                open(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))));
+
+        showSystem = new CheckBox(this);
+        showSystem.setText("সিস্টেম অ্যাপও দেখাও");
+        showSystem.setOnCheckedChangeListener((b, checked) -> filter());
+        root.addView(showSystem);
+
+        status = new TextView(this);
+        status.setTextSize(16);
+        root.addView(status);
+
+        adapter = new ArrayAdapter<AppScanner.AppInfo>(
+                this, android.R.layout.simple_list_item_2, android.R.id.text1, shown) {
+            @Override
+            public View getView(int position, View convert, ViewGroup parent) {
+                View view = super.getView(position, convert, parent);
+                AppScanner.AppInfo app = getItem(position);
+                TextView title = view.findViewById(android.R.id.text1);
+                TextView sub = view.findViewById(android.R.id.text2);
+                title.setText(app.name);
+                sub.setText(app.level() + (app.system ? " • সিস্টেম অ্যাপ" : "")
+                        + "\n" + app.packageName);
+                sub.setTextColor(app.score >= 6 ? Color.RED
+                        : app.score >= 3 ? Color.rgb(230, 140, 0) : Color.GRAY);
+                return view;
+            }
+        };
+
+        ListView list = new ListView(this);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            Intent intent = new Intent(this, DetailActivity.class);
+            intent.putExtra("package", shown.get(position).packageName);
+            startActivity(intent);
+        });
+        root.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        setContentView(root);
+    }
+
+    /** সেটিং থেকে ফিরে এলে আবার স্ক্যান হয় */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        status.setText("স্ক্যান হচ্ছে...");
+        new Thread(() -> {
+            List<AppScanner.AppInfo> result = AppScanner.scan(getApplicationContext());
+            runOnUiThread(() -> {
+                all.clear();
+                all.addAll(result);
+                filter();
+            });
+        }).start();
+    }
+
+    private void filter() {
+        shown.clear();
+        int risky = 0;
+        for (AppScanner.AppInfo app : all) {
+            // সিস্টেম অ্যাপের ছদ্মবেশে Accessibility/Admin থাকলে সেটিও দেখানো হয়
+            if (app.system && !showSystem.isChecked()
+                    && !app.accessibilityOn && !app.deviceAdmin) continue;
+            shown.add(app);
+            if (app.score >= 3) risky++;
+        }
+        status.setText("মোট " + shown.size() + "টি অ্যাপ, সন্দেহজনক " + risky + "টি");
+        adapter.notifyDataSetChanged();
+    }
+
+    private Button button(String text, View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setOnClickListener(listener);
+        return b;
+    }
+
+    private void open(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "এই ফোনে স্ক্রিনটি খোলা গেল না", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    static void openDeviceAdmin(Activity activity) {
+        try {
+            activity.startActivity(new Intent().setComponent(new ComponentName(
+                    "com.android.settings", "com.android.settings.DeviceAdminSettings")));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                Toast.makeText(activity, "Settings-এ Device admin লিখে সার্চ করুন",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+}
