@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
@@ -33,7 +34,8 @@ public class MainActivity extends Activity {
     private int mode;
     private static final String[] MODES = {
         "সব অ্যাপ", "Accessibility চালু", "Device Admin চালু",
-        "সন্দেহজনক অ্যাপ", "পারমিশন নেওয়া অ্যাপ"
+        "সন্দেহজনক অ্যাপ", "পারমিশন নেওয়া অ্যাপ",
+        "অন্য অ্যাপের উপরে দেখানো (Overlay)"
     };
 
     @Override
@@ -89,8 +91,11 @@ public class MainActivity extends Activity {
                 title.setTextColor(Ui.GREEN);
                 sub.setTypeface(Typeface.MONOSPACE);
                 title.setText(app.name + (app.isNew() ? "  [NEW]" : ""));
+                String overlay = mode != 5 ? ""
+                        : app.overlayOn ? "\nOverlay: চালু • চাপ দিয়ে বন্ধ করুন"
+                        : "\nOverlay: অনুমতি চেয়েছে • সেটিংয়ে যাচাই করুন";
                 sub.setText(app.level() + (app.system ? " • সিস্টেম অ্যাপ" : "")
-                        + "\n" + app.packageName);
+                        + "\n" + app.packageName + overlay);
                 sub.setTextColor(app.score >= 6 ? Ui.RED
                         : app.score >= 3 ? Ui.AMBER : Ui.DIM);
                 return view;
@@ -105,6 +110,13 @@ public class MainActivity extends Activity {
             Intent intent = new Intent(this, DetailActivity.class);
             AppScanner.AppInfo app = (AppScanner.AppInfo) parent.getItemAtPosition(position);
             if (app == null) return;
+            if (mode == 5) {
+                // Android 11+ এ পুরো তালিকা খোলে, সেখান থেকে অ্যাপটি বেছে নিতে হয়
+                Toast.makeText(this, app.name + " খুঁজে বন্ধ করুন", Toast.LENGTH_LONG).show();
+                open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + app.packageName)));
+                return;
+            }
             intent.putExtra("package", app.packageName);
             startActivity(intent);
         });
@@ -137,6 +149,7 @@ public class MainActivity extends Activity {
             if (mode == 2 && !app.deviceAdmin) continue;
             if (mode == 3 && app.score < 3) continue;
             if (mode == 4 && app.granted.isEmpty()) continue;
+            if (mode == 5 && !app.overlayRequested) continue;
             if (onlyNew.isChecked() && !app.isNew()) continue;
             shown.add(app);
             if (app.score >= 3) risky++;
