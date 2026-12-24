@@ -1,6 +1,7 @@
 package com.ratul.appguard;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -28,6 +29,12 @@ public class MainActivity extends Activity {
     private TextView status;
     private CheckBox showSystem;
     private CheckBox onlyNew;
+    private Button filterButton;
+    private int mode;
+    private static final String[] MODES = {
+        "সব অ্যাপ", "Accessibility চালু", "Device Admin চালু",
+        "সন্দেহজনক অ্যাপ", "পারমিশন নেওয়া অ্যাপ"
+    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -35,7 +42,6 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 24, 24, 24);
 
         root.addView(Ui.text(this, "> RTX PHON_", 28, Ui.GREEN));
         root.addView(button("নিরাপত্তা চেকলিস্ট", v ->
@@ -45,6 +51,18 @@ public class MainActivity extends Activity {
         root.addView(button("Device Admin সেটিং", v -> openDeviceAdmin(this)));
         root.addView(button("Notification Access সেটিং", v ->
                 open(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))));
+
+        root.addView(button("Recovery Assistant", v ->
+                open(new Intent(this, RecoveryActivity.class))));
+        filterButton = button("দেখাচ্ছে: " + MODES[0], v -> new AlertDialog.Builder(this)
+                .setTitle("কোন তালিকা দেখবেন?")
+                .setItems(MODES, (dialog, which) -> {
+                    mode = which;
+                    filterButton.setText("> দেখাচ্ছে: " + MODES[which]);
+                    filter();
+                })
+                .show());
+        root.addView(filterButton);
 
         showSystem = new CheckBox(this);
         showSystem.setText("সিস্টেম অ্যাপও দেখাও");
@@ -80,16 +98,17 @@ public class MainActivity extends Activity {
         };
 
         ListView list = new ListView(this);
+        list.setPadding(24, 24, 24, 24);
+        list.addHeaderView(root, null, false);
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent, view, position, id) -> {
             Intent intent = new Intent(this, DetailActivity.class);
-            intent.putExtra("package", shown.get(position).packageName);
+            AppScanner.AppInfo app = (AppScanner.AppInfo) parent.getItemAtPosition(position);
+            if (app == null) return;
+            intent.putExtra("package", app.packageName);
             startActivity(intent);
         });
-        root.addView(list, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
-        setContentView(root);
+        setContentView(list);
     }
 
     /** সেটিং থেকে ফিরে এলে আবার স্ক্যান হয় */
@@ -114,6 +133,10 @@ public class MainActivity extends Activity {
             // সিস্টেম অ্যাপের ছদ্মবেশে Accessibility/Admin থাকলে সেটিও দেখানো হয়
             if (app.system && !showSystem.isChecked()
                     && !app.accessibilityOn && !app.deviceAdmin) continue;
+            if (mode == 1 && !app.accessibilityOn) continue;
+            if (mode == 2 && !app.deviceAdmin) continue;
+            if (mode == 3 && app.score < 3) continue;
+            if (mode == 4 && app.granted.isEmpty()) continue;
             if (onlyNew.isChecked() && !app.isNew()) continue;
             shown.add(app);
             if (app.score >= 3) risky++;
