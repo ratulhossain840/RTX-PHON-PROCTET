@@ -1,6 +1,7 @@
 package com.ratul.appguard;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.AppOpsManager;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -26,6 +27,8 @@ public class AppScanner {
         public boolean system;
         public boolean accessibilityOn;
         public boolean deviceAdmin;
+        public boolean overlayRequested;
+        public boolean overlayOn;
         public int score;
         public long installTime;
         public final List<String> reasons = new ArrayList<>();
@@ -73,6 +76,19 @@ public class AppScanner {
                 }
             }
 
+            if (p.requestedPermissions != null) {
+                for (String permission : p.requestedPermissions) {
+                    if ("android.permission.SYSTEM_ALERT_WINDOW".equals(permission)) {
+                        info.overlayRequested = true;
+                    }
+                }
+            }
+            if (info.overlayRequested) {
+                info.overlayOn = overlayAllowed(context, a.uid, p.packageName,
+                        info.granted.contains("android.permission.SYSTEM_ALERT_WINDOW"));
+                if (info.overlayOn) add(info, 3, "অন্য অ্যাপের উপরে দেখাতে পারে");
+            }
+
             info.accessibilityOn = accessibility.contains(p.packageName);
             info.deviceAdmin = admins.contains(p.packageName);
             if (info.accessibilityOn) add(info, 5, "Accessibility চালু আছে");
@@ -96,6 +112,21 @@ public class AppScanner {
                 ? y.score - x.score
                 : x.name.compareToIgnoreCase(y.name));
         return result;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static boolean overlayAllowed(Context context, int uid, String packageName,
+                                          boolean granted) {
+        try {
+            AppOpsManager ops =
+                    (AppOpsManager) context.getSystemService(Context.APP_OPS_SERVICE);
+            int mode = ops.checkOpNoThrow(
+                    AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, packageName);
+            if (mode == AppOpsManager.MODE_ALLOWED) return true;
+            return mode == AppOpsManager.MODE_DEFAULT && granted;
+        } catch (SecurityException e) {
+            return granted;
+        }
     }
 
     private static void add(AppInfo info, int points, String reason) {
