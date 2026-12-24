@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
-import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     private ArrayAdapter<AppScanner.AppInfo> adapter;
     private TextView status;
     private CheckBox showSystem;
+    private CheckBox onlyNew;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -36,6 +37,9 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 24, 24, 24);
 
+        root.addView(Ui.text(this, "> RTX PHON_", 28, Ui.GREEN));
+        root.addView(button("নিরাপত্তা চেকলিস্ট", v ->
+                open(new Intent(this, SecurityActivity.class))));
         root.addView(button("Accessibility সেটিং", v ->
                 open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         root.addView(button("Device Admin সেটিং", v -> openDeviceAdmin(this)));
@@ -47,8 +51,12 @@ public class MainActivity extends Activity {
         showSystem.setOnCheckedChangeListener((b, checked) -> filter());
         root.addView(showSystem);
 
-        status = new TextView(this);
-        status.setTextSize(16);
+        onlyNew = new CheckBox(this);
+        onlyNew.setText("শুধু শেষ ৭ দিনের নতুন অ্যাপ");
+        onlyNew.setOnCheckedChangeListener((b, checked) -> filter());
+        root.addView(onlyNew);
+
+        status = Ui.text(this, "", 15, Ui.GREEN);
         root.addView(status);
 
         adapter = new ArrayAdapter<AppScanner.AppInfo>(
@@ -59,11 +67,14 @@ public class MainActivity extends Activity {
                 AppScanner.AppInfo app = getItem(position);
                 TextView title = view.findViewById(android.R.id.text1);
                 TextView sub = view.findViewById(android.R.id.text2);
-                title.setText(app.name);
+                title.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                title.setTextColor(Ui.GREEN);
+                sub.setTypeface(Typeface.MONOSPACE);
+                title.setText(app.name + (app.isNew() ? "  [NEW]" : ""));
                 sub.setText(app.level() + (app.system ? " • সিস্টেম অ্যাপ" : "")
                         + "\n" + app.packageName);
-                sub.setTextColor(app.score >= 6 ? Color.RED
-                        : app.score >= 3 ? Color.rgb(230, 140, 0) : Color.GRAY);
+                sub.setTextColor(app.score >= 6 ? Ui.RED
+                        : app.score >= 3 ? Ui.AMBER : Ui.DIM);
                 return view;
             }
         };
@@ -103,6 +114,7 @@ public class MainActivity extends Activity {
             // সিস্টেম অ্যাপের ছদ্মবেশে Accessibility/Admin থাকলে সেটিও দেখানো হয়
             if (app.system && !showSystem.isChecked()
                     && !app.accessibilityOn && !app.deviceAdmin) continue;
+            if (onlyNew.isChecked() && !app.isNew()) continue;
             shown.add(app);
             if (app.score >= 3) risky++;
         }
@@ -111,11 +123,7 @@ public class MainActivity extends Activity {
     }
 
     private Button button(String text, View.OnClickListener listener) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setOnClickListener(listener);
-        return b;
+        return Ui.button(this, text, listener);
     }
 
     private void open(Intent intent) {
