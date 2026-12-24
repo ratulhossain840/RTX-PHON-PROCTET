@@ -8,8 +8,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="AppGuard"
-        android:theme="@android:style/Theme.DeviceDefault">
+        android:label="RTX PHON"
+        android:icon="@drawable/ic_logo"
+        android:theme="@style/HackerTheme">
 
         <activity
             android:name=".MainActivity"
@@ -22,6 +23,10 @@
 
         <activity
             android:name=".DetailActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".SecurityActivity"
             android:exported="false" />
     </application>
 </manifest>
