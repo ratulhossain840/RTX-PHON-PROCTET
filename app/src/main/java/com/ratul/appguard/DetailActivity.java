@@ -7,10 +7,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.TextView;
 import android.widget.Toast;
 
 public class DetailActivity extends Activity {
@@ -84,18 +82,11 @@ public class DetailActivity extends Activity {
     }
 
     private void text(String value, int size) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        root.addView(view);
+        root.addView(Ui.text(this, value, size, Ui.GREEN));
     }
 
     private void button(String value, View.OnClickListener listener) {
-        Button b = new Button(this);
-        b.setText(value);
-        b.setAllCaps(false);
-        b.setOnClickListener(listener);
-        root.addView(b);
+        root.addView(Ui.button(this, value, listener));
     }
 
     private void open(Intent intent) {
