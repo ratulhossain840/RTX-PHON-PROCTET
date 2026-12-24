@@ -1,0 +1,145 @@
+package com.ratul.appguard;
+
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.accessibility.AccessibilityManager;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** ইনস্টল করা অ্যাপ স্ক্যান করে ঝুঁকি হিসাব করে। কিছু পরিবর্তন করে না। */
+public class AppScanner {
+
+    public static class AppInfo {
+        public String name;
+        public String packageName;
+        public boolean system;
+        public boolean accessibilityOn;
+        public boolean deviceAdmin;
+        public int score;
+        public final List<String> reasons = new ArrayList<>();
+        public final List<String> granted = new ArrayList<>();
+
+        public String level() {
+            if (score >= 6) return "বেশি ঝুঁকি";
+            if (score >= 3) return "সন্দেহজনক";
+            return "স্বাভাবিক";
+        }
+    }
+
+    public static List<AppInfo> scan(Context context) {
+        PackageManager pm = context.getPackageManager();
+        Set<String> accessibility = accessibilityApps(context);
+        Set<String> admins = adminApps(context);
+        String listeners = Settings.Secure.getString(
+                context.getContentResolver(), "enabled_notification_listeners");
+
+        List<AppInfo> result = new ArrayList<>();
+        for (PackageInfo p : pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
+            if (p.packageName.equals(context.getPackageName())) continue;
+            ApplicationInfo a = p.applicationInfo;
+            if (a == null) continue;
+
+            AppInfo info = new AppInfo();
+            info.packageName = p.packageName;
+            info.name = a.loadLabel(pm).toString();
+            info.system = (a.flags & (ApplicationInfo.FLAG_SYSTEM
+                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+
+            if (p.requestedPermissions != null) {
+                for (int i = 0; i < p.requestedPermissions.length; i++) {
+                    if ((p.requestedPermissionsFlags[i]
+                            & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0) {
+                        info.granted.add(p.requestedPermissions[i]);
+                    }
+                }
+            }
+
+            info.accessibilityOn = accessibility.contains(p.packageName);
+            info.deviceAdmin = admins.contains(p.packageName);
+            if (info.accessibilityOn) add(info, 5, "Accessibility চালু আছে");
+            if (info.deviceAdmin) add(info, 4, "Device Admin ক্ষমতা আছে");
+            if (listeners != null && listeners.contains(p.packageName + "/")) {
+                add(info, 3, "আপনার নোটিফিকেশন পড়তে পারে");
+            }
+            if (hasAny(info, "SMS")) add(info, 3, "SMS পড়তে বা পাঠাতে পারে");
+            if (hasAny(info, "RECORD_AUDIO")) add(info, 1, "মাইক ব্যবহার করতে পারে");
+            if (hasAny(info, "CAMERA")) add(info, 1, "ক্যামেরা ব্যবহার করতে পারে");
+            if (hasAny(info, "ACCESS_FINE_LOCATION")) add(info, 1, "লোকেশন দেখতে পারে");
+            if (!info.system && !fromKnownStore(pm, p.packageName)) {
+                add(info, 2, "পরিচিত অ্যাপ স্টোরের বাইরে থেকে ইনস্টল");
+            }
+            // সিস্টেম অ্যাপের ক্ষমতা সাধারণত স্বাভাবিক, তাই আলাদা রাখা হয়
+            if (info.system) info.score = 0;
+            result.add(info);
+        }
+
+        Collections.sort(result, (x, y) -> x.score != y.score
+                ? y.score - x.score
+                : x.name.compareToIgnoreCase(y.name));
+        return result;
+    }
+
+    private static void add(AppInfo info, int points, String reason) {
+        info.score += points;
+        info.reasons.add(reason);
+    }
+
+    private static boolean hasAny(AppInfo info, String key) {
+        for (String permission : info.granted) {
+            if (permission.startsWith("android.permission.") && permission.contains(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> accessibilityApps(Context context) {
+        Set<String> set = new HashSet<>();
+        AccessibilityManager manager =
+                (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        for (AccessibilityServiceInfo s : manager.getEnabledAccessibilityServiceList(
+                AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            set.add(s.getResolveInfo().serviceInfo.packageName);
+        }
+        return set;
+    }
+
+    private static Set<String> adminApps(Context context) {
+        Set<String> set = new HashSet<>();
+        DevicePolicyManager manager =
+                (DevicePolicyManager) context.getSystemService(Context.DEVICE_POLICY_SERVICE);
+        List<ComponentName> active = manager.getActiveAdmins();
+        if (active != null) {
+            for (ComponentName c : active) set.add(c.getPackageName());
+        }
+        return set;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static boolean fromKnownStore(PackageManager pm, String packageName) {
+        String installer = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                installer = pm.getInstallSourceInfo(packageName).getInstallingPackageName();
+            } else {
+                installer = pm.getInstallerPackageName(packageName);
+            }
+        } catch (Exception ignored) {
+            // তথ্য না পেলে অজানা উৎস ধরা হয়
+        }
+        return installer != null && (installer.equals("com.android.vending")
+                || installer.equals("com.sec.android.app.samsungapps")
+                || installer.equals("com.xiaomi.mipicks"));
+    }
+}
