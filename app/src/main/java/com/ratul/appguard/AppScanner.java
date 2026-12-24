@@ -27,8 +27,15 @@ public class AppScanner {
         public boolean accessibilityOn;
         public boolean deviceAdmin;
         public int score;
+        public long installTime;
         public final List<String> reasons = new ArrayList<>();
         public final List<String> granted = new ArrayList<>();
+
+        /** শেষ ৭ দিনে ইনস্টল হয়েছে কি না */
+        public boolean isNew() {
+            return !system && System.currentTimeMillis() - installTime
+                    < 7L * 24 * 60 * 60 * 1000;
+        }
 
         public String level() {
             if (score >= 6) return "বেশি ঝুঁকি";
@@ -52,6 +59,7 @@ public class AppScanner {
 
             AppInfo info = new AppInfo();
             info.packageName = p.packageName;
+            info.installTime = p.firstInstallTime;
             info.name = a.loadLabel(pm).toString();
             info.system = (a.flags & (ApplicationInfo.FLAG_SYSTEM
                     | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
